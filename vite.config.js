@@ -1,8 +1,10 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from "path";
+import process from "node:process";
 import { fileURLToPath } from "node:url";
 import tailwindcss from '@tailwindcss/vite'
+import basicSsl from '@vitejs/plugin-basic-ssl'
 
 const projectDirectory = fileURLToPath(new URL('.', import.meta.url));
 const securityHeaders = {
@@ -12,7 +14,9 @@ const securityHeaders = {
 };
 
 export default defineConfig({
-  plugins: [react(),  tailwindcss()],
+  // Pruebas desde otro equipo de la red (npm run dev:lan): https con un certificado
+  // de prueba para que el navegador deje a la web hablar con el auxiliar de TECA.
+  plugins: [react(), tailwindcss(), ...(process.env.TECA_LAN_HTTPS ? [basicSsl()] : [])],
   base: "/",
   server: {
     headers: securityHeaders,
