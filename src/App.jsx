@@ -16,7 +16,6 @@ import PageTeam from "./page/PageTeam";
 import PagePrintAgenda from "./page/PagePrintAgenda";
 import PageClinic from "./page/PageClinic";
 import PageCustomerDetail from "./page/PageCustomerDetail";
-import PageOfficeEditor from "./page/PageOfficeEditor";
 import PageSystemStatus from "./page/PageSystemStatus";
 
 const PrivateRoute = ({ element }) => {
@@ -76,10 +75,6 @@ function App() {
           <Route
             path="print"
             element={<PrivateRoute element={<PagePrintAgenda />} />}
-          />
-          <Route
-            path="office/:docId"
-            element={<PrivateRoute element={<PageOfficeEditor />} />}
           />
 
           <Route element={<Navbar />}>

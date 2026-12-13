@@ -4,6 +4,9 @@ import { useLocation, useNavigate, useParams } from "react-router";
 import { FiArrowLeft, FiPlus, FiSave, FiTrash2 } from "react-icons/fi";
 import { getCustomerEdit, putCustomerEdit } from "@/API";
 import PreferredCommunicationField from "@/components/PreferredCommunicationField";
+import { excelToForm, formToExcelExtras, phonesToExcelColumns } from "@/utils/excelFields";
+import { editLocalClient, getLocalClient, localErrorMessage, syncLocalNow } from "@/utils/localHelper";
+import { useLocalHelper } from "@/utils/useLocalHelper";
 
 import { phoneText } from "@/utils/contact";
 
@@ -21,6 +24,12 @@ const addOnEnter = (add) => (event) => {
   }
 };
 
+const emptyPersonal = { dateBirth: "", profession: "", address: "", population: "", province: "", cD: "", weight: "", height: "" };
+
+// El nombre, los teléfonos y los datos personales de un cliente que ya está en el Excel
+// maestro se editan en el Excel (desde el ordenador donde está); el servidor recibe el
+// nombre y los teléfonos con la sincronización. El email y la forma de contacto se
+// guardan en el servidor.
 const PageEditCustomers = () => {
   const { id } = useParams();
   const location = useLocation();
@@ -31,59 +40,114 @@ const PageEditCustomers = () => {
   const [newPhone, setNewPhone] = useState({ label: "Móvil", rawValue: "", kind: "MOBILE" });
   const [status, setStatus] = useState("");
   const { data, isLoading, isError } = useQuery({ queryKey: ["customer-edit", id], queryFn: () => getCustomerEdit(id) });
+  const helper = useLocalHelper();
+  const row = data?.legacySourceRow ?? null;
+  const excelManaged = row !== null;
+  const canEditExcel = excelManaged && helper.excelHere;
+  const excelClient = useQuery({
+    queryKey: ["local-client", row],
+    queryFn: () => getLocalClient(row),
+    enabled: canEditExcel,
+    retry: false,
+  });
+  const lockedByExcel = excelManaged && !canEditExcel;
   const openCustomer = () => navigate(`/customers/${id}`, { state: location.state });
 
   useEffect(() => {
-    if (!data) return;
+    if (!data || helper.isLoading || (canEditExcel && excelClient.isLoading)) return;
+    const fromExcel = canEditExcel && excelClient.data?.cliente;
     setForm({
-      fullName: data.fullName || "", dateBirth: data.dateBirth ? String(data.dateBirth).slice(0, 10) : "",
-      emailAddress: data.emailAddress || "", preferredCommunication: data.preferredCommunication || "",
-      profession: data.profession || "", address: data.address || "", population: data.population || "",
-      province: data.province || "", cD: data.cD || "", weight: data.weight || "", height: data.height || "",
+      fullName: (fromExcel ? fromExcel.nombre : data.fullName) || "",
+      emailAddress: data.emailAddress || "",
+      preferredCommunication: data.preferredCommunication || "",
+      ...(fromExcel ? excelToForm(fromExcel) : emptyPersonal),
     });
     setPhones((data.phones || []).map((phone, index) => ({ countryCode: phone.countryCode || "+34", phoneNumber: phone.phoneNumber || null, label: phone.label || (phone.kind === "LANDLINE" ? "Teléfono" : "Móvil"), rawValue: phoneDisplay(phone), kind: phone.kind || "OTHER", isCommunicationPhone: phone.isCommunicationPhone || (index === 0 && !data.phones.some((item) => item.isCommunicationPhone)) })));
-  }, [data]);
+  }, [data, helper.isLoading, canEditExcel, excelClient.isLoading, excelClient.data]);
 
   const mutation = useMutation({
-    mutationFn: (phoneList) => putCustomerEdit({ id, ...form, dateBirth: form.dateBirth || null, cD: form.cD || null, weight: form.weight || null, height: form.height || null, province: form.province || null, PhoneNumber: phoneList }),
-    onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: ["customer", id] }), queryClient.invalidateQueries({ queryKey: ["customers"] })]); openCustomer(); },
-    onError: (error) => setStatus(error.response?.data?.message || "No se han podido guardar los cambios"),
+    mutationFn: async (phoneList) => {
+      if (canEditExcel) {
+        await editLocalClient(row, excelClient.data.cliente.nombre, {
+          nombre: form.fullName.trim(),
+          ...phonesToExcelColumns(phoneList),
+          ...formToExcelExtras(form),
+        });
+      }
+      await putCustomerEdit({
+        id,
+        fullName: form.fullName,
+        emailAddress: form.emailAddress,
+        preferredCommunication: form.preferredCommunication,
+        PhoneNumber: phoneList,
+      });
+      // Sube ya al servidor el nombre y los teléfonos cambiados en el Excel.
+      if (canEditExcel) await syncLocalNow().catch(() => null);
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["customer", id] }),
+        queryClient.invalidateQueries({ queryKey: ["customers"] }),
+        queryClient.invalidateQueries({ queryKey: ["local-client", row] }),
+        queryClient.invalidateQueries({ queryKey: ["local-folder"] }),
+      ]);
+      openCustomer();
+    },
+    onError: (error) => setStatus(localErrorMessage(error, error.response?.data?.message || "No se han podido guardar los cambios")),
   });
 
   const change = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
   const addPhone = () => { if (!newPhone.rawValue.trim()) return; setPhones((current) => [...current, { ...newPhone, rawValue: newPhone.rawValue.trim(), isCommunicationPhone: current.length === 0 }]); setNewPhone({ label: "Móvil", rawValue: "", kind: "MOBILE" }); };
   if (isError) return <main className="page"><div className="card empty-state">No se ha podido abrir el cliente.</div></main>;
+  if (canEditExcel && excelClient.isError) return <main className="page"><div className="card empty-state">{localErrorMessage(excelClient.error, `No se encuentra a este cliente en la fila ${row} del Excel maestro.`)}</div></main>;
   if (isLoading || !form) return <main className="page"><div className="card empty-state">Cargando datos…</div></main>;
 
   return (
     <main className="page" style={{ maxWidth: 980 }}>
       <button className="button-ghost" style={{ paddingLeft: 0, marginBottom: 10 }} onClick={openCustomer}><FiArrowLeft /> Volver al cliente</button>
-      <header className="page-header"><div><p className="page-kicker">Datos personales</p><h1 className="page-title">Editar cliente</h1><p className="page-subtitle">El nombre es el único campo obligatorio.</p></div></header>
+      <header className="page-header"><div><p className="page-kicker">Datos personales</p><h1 className="page-title">Editar cliente</h1><p className="page-subtitle">{canEditExcel ? "Los cambios se guardan en el Excel maestro y se envían al servidor." : "El nombre es el único campo obligatorio."}</p></div></header>
       <form className="card card-pad customer-form-card" style={{ display: "grid", gap: 22 }} onSubmit={(event) => { event.preventDefault(); setStatus(""); mutation.mutate(withPendingPhone(phones, newPhone)); }}>
+        {lockedByExcel && (
+          <p className="status-message" style={{ margin: 0 }}>
+            Este cliente está en el Excel maestro: el nombre, los teléfonos y los datos personales se cambian desde el
+            ordenador del Excel. Aquí puedes cambiar el email, la forma de contacto y el teléfono para avisos.
+          </p>
+        )}
         <section className="responsive-two" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: 14 }}>
-          <label className="field" style={{ gridColumn: "1 / -1" }}><span>Nombre completo *</span><input required name="fullName" value={form.fullName} onChange={change} /></label>
-          <label className="field"><span>Fecha de nacimiento</span><input type="date" name="dateBirth" value={form.dateBirth} onChange={change} /></label>
+          <label className="field" style={{ gridColumn: "1 / -1" }}><span>Nombre completo *</span><input required name="fullName" value={form.fullName} onChange={change} disabled={lockedByExcel} /></label>
           <label className="field"><span>Email</span><input type="email" name="emailAddress" value={form.emailAddress} onChange={change} /></label>
           <PreferredCommunicationField value={form.preferredCommunication} onChange={change} />
-          <label className="field"><span>Profesión</span><input name="profession" value={form.profession} onChange={change} /></label>
-          <label className="field"><span>Dirección</span><input name="address" value={form.address} onChange={change} /></label>
-          <label className="field"><span>Población</span><input name="population" value={form.population} onChange={change} /></label>
-          <label className="field"><span>Provincia</span><input name="province" value={form.province} onChange={(event) => setForm((current) => ({ ...current, province: event.target.value.toUpperCase().replaceAll(" ", "_") }))} /></label>
-          <label className="field"><span>Código postal</span><input inputMode="numeric" name="cD" value={form.cD} onChange={change} /></label>
-          <label className="field"><span>Peso (kg)</span><input type="number" min="0" name="weight" value={form.weight} onChange={change} /></label>
-          <label className="field"><span>Altura (cm)</span><input type="number" min="0" name="height" value={form.height} onChange={change} /></label>
+          {canEditExcel && (
+            <>
+              <label className="field"><span>Fecha de nacimiento</span><input type="date" name="dateBirth" value={form.dateBirth} onChange={change} /></label>
+              <label className="field"><span>Profesión</span><input name="profession" value={form.profession} onChange={change} /></label>
+              <label className="field"><span>Dirección</span><input name="address" value={form.address} onChange={change} /></label>
+              <label className="field"><span>Población</span><input name="population" value={form.population} onChange={change} /></label>
+              <label className="field"><span>Provincia</span><input name="province" value={form.province} onChange={change} /></label>
+              <label className="field"><span>Código postal</span><input inputMode="numeric" name="cD" value={form.cD} onChange={change} /></label>
+              <label className="field"><span>Peso (kg)</span><input name="weight" value={form.weight} onChange={change} /></label>
+              <label className="field"><span>Altura</span><input name="height" value={form.height} onChange={change} /></label>
+            </>
+          )}
         </section>
+        {!excelManaged && (
+          <p className="helper" style={{ margin: 0 }}>
+            Este cliente todavía no está en el Excel maestro. Sus datos personales se completan en el Excel cuando se añada.
+          </p>
+        )}
 
         <section style={{ display: "grid", gap: 11, paddingTop: 18, borderTop: "1px solid var(--line)" }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>Teléfonos</h2>
-            <p className="helper">Puedes mantener varios, etiquetarlos y escribir el dato tal como figure en el archivo antiguo.</p>
+            <p className="helper">{lockedByExcel ? "Marca el teléfono que se usa para los avisos de citas." : canEditExcel ? "Los fijos van a la columna «Teléfono 1» del Excel y el resto a «Móvil»." : "Puedes mantener varios, etiquetarlos y escribir el dato tal como figure en el archivo antiguo."}</p>
           </div>
-          <div className="phone-entry-grid" style={{ display: "grid", gridTemplateColumns: "130px 1fr auto", gap: 9, alignItems: "end" }}>
-            <label className="field"><span>Etiqueta</span><input value={newPhone.label} onChange={(event) => setNewPhone((current) => ({ ...current, label: event.target.value }))} /></label>
-            <label className="field"><span>Teléfono o anotación</span><input value={newPhone.rawValue} onChange={(event) => setNewPhone((current) => ({ ...current, rawValue: event.target.value }))} onKeyDown={addOnEnter(addPhone)} /></label>
-            <button type="button" className="button-secondary" onClick={addPhone}><FiPlus /> Añadir</button>
-          </div>
+          {!lockedByExcel && (
+            <div className="phone-entry-grid" style={{ display: "grid", gridTemplateColumns: "130px 1fr auto", gap: 9, alignItems: "end" }}>
+              <label className="field"><span>Etiqueta</span><input value={newPhone.label} onChange={(event) => setNewPhone((current) => ({ ...current, label: event.target.value, kind: /casa|fijo|tel[eé]fono/i.test(event.target.value) ? "LANDLINE" : "MOBILE" }))} /></label>
+              <label className="field"><span>Teléfono o anotación</span><input value={newPhone.rawValue} onChange={(event) => setNewPhone((current) => ({ ...current, rawValue: event.target.value }))} onKeyDown={addOnEnter(addPhone)} /></label>
+              <button type="button" className="button-secondary" onClick={addPhone}><FiPlus /> Añadir</button>
+            </div>
+          )}
           {phones.map((phone, index) => (
             <div key={`${phone.rawValue}-${index}`} className="phone-list-item">
               <label className="phone-list-label">
@@ -96,7 +160,7 @@ const PageEditCustomers = () => {
                 />
                 <span><strong>{phone.label}</strong> {phoneText(phone)}</span>
               </label>
-              <button type="button" className="icon-button" aria-label={`Eliminar ${phone.label || "teléfono"}`} onClick={() => setPhones((values) => values.filter((_, position) => position !== index))}><FiTrash2 /></button>
+              {!lockedByExcel && <button type="button" className="icon-button" aria-label={`Eliminar ${phone.label || "teléfono"}`} onClick={() => setPhones((values) => values.filter((_, position) => position !== index))}><FiTrash2 /></button>}
             </div>
           ))}
         </section>

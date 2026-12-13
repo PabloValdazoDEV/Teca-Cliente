@@ -6,12 +6,9 @@
   "scripts": {
     "dev": "vite",
     "dev:lan": "VITE_API_URL=/api vite --host",
-    "build": "npm run office:vendor && vite build",
+    "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview",
-    "office:vendor": "node scripts/prepare-office-assets.mjs --vendor",
-    "office:runtime": "node scripts/prepare-office-assets.mjs --runtime",
-    "office:manifest": "node scripts/prepare-office-assets.mjs --manifest"
+    "preview": "vite preview"
   },
   "dependencies": {
     "@fullcalendar/daygrid": "^6.1.15",
@@ -29,8 +26,7 @@
     "react-icons": "^5.5.0",
     "react-modal": "^3.16.3",
     "react-router": "^7.1.5",
-    "tailwindcss": "^4.0.9",
-    "zetajs": "^1.2.0"
+    "tailwindcss": "^4.0.9"
   },
   "devDependencies": {
     "@eslint/js": "^9.19.0",

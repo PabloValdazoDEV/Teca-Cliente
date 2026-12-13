@@ -1,42 +1,22 @@
-import { useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate, useParams } from "react-router";
 import {
-  FiArchive,
   FiArrowLeft,
   FiCalendar,
-  FiDownload,
   FiEdit3,
-  FiFile,
   FiFileText,
   FiPlus,
-  FiRotateCcw,
-  FiUploadCloud,
 } from "react-icons/fi";
+import ExcelPersonalData from "@/components/ExcelPersonalData";
+import LocalFilesPanel from "@/components/LocalFilesPanel";
 import { useAuth } from "@/context/AuthContext";
 import { phoneText, telHref } from "@/utils/contact";
 import {
-  archiveCustomer,
-  createCustomerTemplates,
-  downloadDocument,
   getCustomerAccessLog,
   getCustomerDetail,
-  restoreCustomer,
-  uploadCustomerDocument,
 } from "@/API";
 
-const officeExtensions = new Set([
-  "doc",
-  "docx",
-  "odt",
-  "rtf",
-  "xls",
-  "xlsx",
-  "xlsm",
-  "ods",
-  "csv",
-]);
-const extension = (name = "") => name.split(".").pop()?.toLowerCase();
 
 const ACCESS_ACTION_LABELS = {
   VIEW_PATIENT: "Abrió la ficha",
@@ -52,11 +32,7 @@ const PageCustomerDetail = () => {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const inputRef = useRef(null);
-  const queryClient = useQueryClient();
   const [tab, setTab] = useState("summary");
-  const [status, setStatus] = useState("");
-  const [archiveStatus, setArchiveStatus] = useState({ text: "", error: false });
   const { user } = useAuth();
   const isAdmin = ["ADMIN", "SUPERADMIN"].includes(user?.role);
   const appointmentReturn = location.state?.appointmentReturn;
@@ -69,79 +45,6 @@ const PageCustomerDetail = () => {
     queryFn: () => getCustomerAccessLog(id),
     enabled: isAdmin && tab === "access",
   });
-
-  const uploadMutation = useMutation({
-    mutationFn: (file) => uploadCustomerDocument(id, file),
-    onSuccess: async () => {
-      setStatus("Documento guardado correctamente");
-      await queryClient.invalidateQueries({ queryKey: ["customer", id] });
-    },
-    onError: (error) =>
-      setStatus(
-        error.response?.data?.message || "No se ha podido subir el archivo",
-      ),
-  });
-  const templateMutation = useMutation({
-    mutationFn: () => createCustomerTemplates(id),
-    onSuccess: async (response) => {
-      setStatus(response.message);
-      await queryClient.invalidateQueries({ queryKey: ["customer", id] });
-    },
-    onError: (error) =>
-      setStatus(
-        error.response?.data?.message ||
-          "No se han podido crear las plantillas",
-      ),
-  });
-
-  const refreshAfterArchive = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["customer", id] }),
-      queryClient.invalidateQueries({ queryKey: ["customers"] }),
-      queryClient.invalidateQueries({ queryKey: ["appointments"] }),
-    ]);
-  const archiveMutation = useMutation({
-    mutationFn: ({ cancelFutureAppointments = false } = {}) =>
-      archiveCustomer(id, { cancelFutureAppointments }),
-    onSuccess: async (response) => {
-      setArchiveStatus({
-        text: response.cancelledAppointments
-          ? `Paciente archivado. Se han cancelado ${response.cancelledAppointments} citas futuras.`
-          : "Paciente archivado.",
-        error: false,
-      });
-      await refreshAfterArchive();
-    },
-    onError: (error) => {
-      const body = error.response?.data;
-      if (body?.code === "HAS_FUTURE_APPOINTMENTS") {
-        const confirmed = window.confirm(
-          `Este paciente tiene ${body.futureAppointments} cita(s) futura(s).\n\nSi lo archivas, esas citas se cancelarán y desaparecerán de la agenda. No se avisa al paciente.\n\n¿Archivar y cancelar las citas?`,
-        );
-        if (confirmed) archiveMutation.mutate({ cancelFutureAppointments: true });
-        return;
-      }
-      setArchiveStatus({ text: body?.message || "No se ha podido archivar el paciente", error: true });
-    },
-  });
-  const restoreMutation = useMutation({
-    mutationFn: () => restoreCustomer(id),
-    onSuccess: async () => {
-      setArchiveStatus({ text: "Paciente restaurado. Vuelve a aparecer en los listados.", error: false });
-      await refreshAfterArchive();
-    },
-    onError: (error) =>
-      setArchiveStatus({ text: error.response?.data?.message || "No se ha podido restaurar el paciente", error: true }),
-  });
-  const confirmArchive = () => {
-    if (
-      window.confirm(
-        "¿Archivar este paciente?\n\nDejará de aparecer en el listado de clientes y en el buscador de citas. Su historia clínica, documentos y citas pasadas se conservan, y puedes restaurarlo cuando quieras desde Clientes › Archivados.",
-      )
-    ) {
-      archiveMutation.mutate({});
-    }
-  };
 
   if (isLoading)
     return (
@@ -235,55 +138,29 @@ const PageCustomerDetail = () => {
           >
             <FiEdit3 /> Editar datos
           </button>
-          {!customer.archivedAt && (
-            <button
-              className="button-primary"
-              onClick={() =>
-                navigate("/home", {
-                  state: { createAppointment: true, customerId: id },
-                })
-              }
-            >
-              <FiPlus /> Crear cita
-            </button>
-          )}
-          {isAdmin && !customer.archivedAt && (
-            <button
-              type="button"
-              className="button-ghost archive-button"
-              disabled={archiveMutation.isPending}
-              onClick={confirmArchive}
-            >
-              <FiArchive /> {archiveMutation.isPending ? "Archivando…" : "Archivar"}
-            </button>
-          )}
+          <button
+            className="button-primary"
+            onClick={() =>
+              navigate("/home", {
+                state: { createAppointment: true, customerId: id },
+              })
+            }
+          >
+            <FiPlus /> Crear cita
+          </button>
         </div>
       </section>
-      {customer.archivedAt && (
-        <div className="appointment-past-warning" role="status" style={{ marginBottom: 18, alignItems: "center" }}>
-          <FiArchive aria-hidden="true" />
-          <span style={{ flex: 1 }}>
-            <strong>
-              Paciente archivado el{" "}
-              {new Date(customer.archivedAt).toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" })}
-            </strong>
-            No aparece en los listados ni puede recibir citas nuevas. Su historia clínica se conserva.
-          </span>
-          {isAdmin && (
-            <button
-              type="button"
-              className="button-secondary"
-              disabled={restoreMutation.isPending}
-              onClick={() => restoreMutation.mutate()}
-            >
-              <FiRotateCcw /> {restoreMutation.isPending ? "Restaurando…" : "Restaurar"}
-            </button>
-          )}
-        </div>
-      )}
-      {archiveStatus.text && (
-        <p className={`status-message ${archiveStatus.error ? "is-error" : ""}`} role="status" style={{ marginBottom: 18 }}>
-          {archiveStatus.text}
+      {location.state?.excelStatus && (
+        <p
+          className={`status-message ${["added", "pending"].includes(location.state.excelStatus) ? "" : "is-error"}`}
+          role="status"
+          style={{ marginBottom: 18 }}
+        >
+          {location.state.excelStatus === "added"
+            ? "Cliente añadido al Excel maestro, con su carpeta y plantillas."
+            : location.state.excelStatus === "pending"
+              ? "El cliente se añadirá al Excel maestro automáticamente desde el ordenador del Excel."
+              : location.state.excelStatus}
         </p>
       )}
 
@@ -300,7 +177,7 @@ const PageCustomerDetail = () => {
         {[
           { id: "summary", label: "Resumen" },
           { id: "appointments", label: "Citas" },
-          { id: "documents", label: `Documentación (${customer.docs.length})` },
+          { id: "documents", label: "Documentación" },
           { id: "data", label: "Datos personales" },
           ...(isAdmin ? [{ id: "access", label: "Accesos" }] : []),
         ].map((item) => (
@@ -360,11 +237,9 @@ const PageCustomerDetail = () => {
           </section>
           <section className="card card-pad">
             <h2 style={{ margin: 0, fontSize: 18 }}>Documentación</h2>
-            <p style={{ fontSize: 28, fontWeight: 750, margin: "16px 0 2px" }}>
-              {customer.docs.length}
-            </p>
-            <p className="helper">
-              archivos activos con historial de versiones
+            <p className="helper" style={{ marginTop: 16 }}>
+              Los documentos están en la carpeta del cliente, en el ordenador del Excel, y se abren
+              con Word y Excel.
             </p>
             <button
               className="button-secondary"
@@ -413,188 +288,9 @@ const PageCustomerDetail = () => {
         </section>
       )}
 
-      {tab === "documents" && (
-        <section className="card">
-          <div
-            className="card-pad document-toolbar"
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              gap: 12,
-              alignItems: "center",
-              borderBottom: "1px solid var(--line)",
-              flexWrap: "wrap",
-            }}
-          >
-            <div>
-              <h2 style={{ margin: 0, fontSize: 18 }}>Documentación clínica</h2>
-              <p className="helper">
-                Los archivos originales se conservan y cada guardado crea una
-                versión nueva.
-              </p>
-            </div>
-            <input
-              ref={inputRef}
-              hidden
-              type="file"
-              accept=".doc,.docx,.odt,.rtf,.xls,.xlsx,.xlsm,.ods,.csv,.pdf,.jpg,.jpeg,.png,.webp,.txt"
-              onChange={(event) =>
-                event.target.files?.[0] &&
-                uploadMutation.mutate(event.target.files[0])
-              }
-            />
-            <div className="document-toolbar-actions">
-              <button
-                className="button-secondary"
-                disabled={templateMutation.isPending}
-                onClick={() => templateMutation.mutate()}
-              >
-                <FiPlus /> Crear plantillas
-              </button>
-              <button
-                className="button-primary"
-                disabled={uploadMutation.isPending}
-                onClick={() => inputRef.current?.click()}
-              >
-                <FiUploadCloud />{" "}
-                {uploadMutation.isPending ? "Subiendo…" : "Subir documento"}
-              </button>
-            </div>
-          </div>
-          {status && (
-            <p
-              className={`status-message ${uploadMutation.isError || templateMutation.isError ? "is-error" : ""}`}
-              style={{ margin: 14 }}
-            >
-              {status}
-            </p>
-          )}
-          {customer.docs.length ? (
-            <div className="data-table-wrap">
-              <table className="data-table mobile-card-table documents-table">
-                <thead>
-                  <tr>
-                    <th>Archivo</th>
-                    <th>Tipo</th>
-                    <th>Versión</th>
-                    <th>Tamaño</th>
-                    <th style={{ textAlign: "right" }}>Acciones</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {customer.docs.map((document) => {
-                    const fileName =
-                      document.originalName || document.fileName || "Documento";
-                    const canEdit =
-                      officeExtensions.has(extension(fileName)) &&
-                      document.storageKey;
-                    return (
-                      <tr key={document.id}>
-                        <td data-label="Archivo">
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: 9,
-                            }}
-                          >
-                            <FiFile color="var(--primary)" />
-                            <div>
-                              <strong>{fileName}</strong>
-                              <div className="helper">
-                                {document.fixedType?.replaceAll("_", " ") ||
-                                  "Archivo adjunto"}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-                        <td data-label="Tipo">{document.typeDoc}</td>
-                        <td data-label="Versión">v{document.versions?.[0]?.version || 1}</td>
-                        <td data-label="Tamaño">
-                          {document.sizeBytes
-                            ? `${(document.sizeBytes / 1024).toFixed(0)} KB`
-                            : "—"}
-                        </td>
-                        <td data-label="Acciones">
-                          <div className="table-actions">
-                            {canEdit && (
-                              <button
-                                className="button-secondary"
-                                onClick={() =>
-                                  navigate(`/office/${document.id}`, {
-                                    state: {
-                                      appointmentReturn,
-                                      customerId: id,
-                                      fileName,
-                                    },
-                                  })
-                                }
-                              >
-                                <FiEdit3 /> Editar
-                              </button>
-                            )}
-                            <button
-                              className="icon-button"
-                              title="Descargar"
-                              onClick={() =>
-                                downloadDocument(document.id, fileName)
-                              }
-                            >
-                              <FiDownload />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div className="empty-state">
-              <div>
-                <FiUploadCloud size={30} style={{ margin: "0 auto 10px" }} />
-                <strong>No hay documentos</strong>
-                <p className="helper">Sube el primer archivo del paciente.</p>
-              </div>
-            </div>
-          )}
-        </section>
-      )}
+      {tab === "documents" && <LocalFilesPanel customer={customer} />}
 
-      {tab === "data" && (
-        <section
-          className="card card-pad responsive-two"
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(2, minmax(0,1fr))",
-            gap: 18,
-          }}
-        >
-          {[
-            [
-              "Fecha de nacimiento",
-              customer.dateBirth
-                ? new Date(customer.dateBirth).toLocaleDateString("es-ES")
-                : "—",
-            ],
-            ["Email", customer.emailAddress || "—"],
-            ["Dirección", customer.address || "—"],
-            ["Población", customer.population || "—"],
-            ["Provincia", customer.province || "—"],
-            ["Profesión", customer.profession || "—"],
-            ["Peso", customer.weight ? `${customer.weight} kg` : "—"],
-            ["Altura", customer.height ? `${customer.height} cm` : "—"],
-          ].map(([label, value]) => (
-            <div key={label}>
-              <p className="helper" style={{ margin: 0 }}>
-                {label}
-              </p>
-              <strong>{value}</strong>
-            </div>
-          ))}
-        </section>
-      )}
+      {tab === "data" && <ExcelPersonalData customer={customer} />}
 
       {tab === "access" && isAdmin && (
         <section className="card card-pad">

@@ -5,9 +5,7 @@ import { fileURLToPath } from "node:url";
 import tailwindcss from '@tailwindcss/vite'
 
 const projectDirectory = fileURLToPath(new URL('.', import.meta.url));
-const isolationHeaders = {
-  'Cross-Origin-Opener-Policy': 'same-origin',
-  'Cross-Origin-Embedder-Policy': 'require-corp',
+const securityHeaders = {
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
@@ -17,7 +15,7 @@ export default defineConfig({
   plugins: [react(),  tailwindcss()],
   base: "/",
   server: {
-    headers: isolationHeaders,
+    headers: securityHeaders,
     // Solo en desarrollo: con VITE_API_URL=/api la web y la API comparten origen,
     // lo que permite probar desde el móvil en la misma Wi-Fi (npm run dev:lan).
     proxy: {
@@ -27,7 +25,7 @@ export default defineConfig({
       },
     },
   },
-  preview: { headers: isolationHeaders },
+  preview: { headers: securityHeaders },
   resolve:{
 
     alias: {

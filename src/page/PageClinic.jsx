@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { FiArrowRight, FiClock, FiDownload, FiSave, FiShield, FiUsers } from "react-icons/fi";
-import { downloadFullExport, getClinic, updateClinic } from "@/API";
+import { FiArrowRight, FiClock, FiSave, FiShield, FiUsers } from "react-icons/fi";
+import { getClinic, updateClinic } from "@/API";
 
 const days = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 const hourShifts = [
@@ -27,7 +27,6 @@ const PageClinic = () => {
   const [form, setForm] = useState(null);
   const [message, setMessage] = useState("");
   const [messageIsError, setMessageIsError] = useState(false);
-  const [exporting, setExporting] = useState(false);
   const { data: clinicData, isLoading } = useQuery({ queryKey: ["clinic"], queryFn: getClinic });
 
   useEffect(() => {
@@ -40,25 +39,7 @@ const PageClinic = () => {
     onError: (error) => { setMessageIsError(true); setMessage(error.response?.data?.message || "No se ha podido guardar el horario"); },
   });
   const updateHour = (index, field, value) => setForm((current) => ({ ...current, hours: current.hours.map((hour, position) => position === index ? { ...hour, [field]: value } : hour) }));
-  const downloadWeeklyBackup = async () => {
-    setExporting(true);
-    setMessageIsError(false);
-    setMessage("");
-    try {
-      const result = await downloadFullExport();
-      setForm((current) => ({ ...current, lastBackupExportAt: result.exportedAt }));
-      setMessage("Copia semanal descargada correctamente");
-      await queryClient.invalidateQueries({ queryKey: ["clinic"] });
-    } catch (error) {
-      setMessageIsError(true);
-      setMessage(error.response?.data?.message || "No se ha podido generar la copia semanal");
-    } finally {
-      setExporting(false);
-    }
-  };
   if (isLoading || !form) return <main className="page"><div className="card empty-state">Cargando configuración…</div></main>;
-  const lastBackupDate = form.lastBackupExportAt ? new Date(form.lastBackupExportAt) : null;
-  const backupIsCurrent = lastBackupDate && Date.now() - lastBackupDate.getTime() < 7 * 24 * 60 * 60 * 1_000;
 
   return (
     <main className="page">
@@ -97,15 +78,9 @@ const PageClinic = () => {
 
         <div style={{ display: "grid", gap: 18 }}>
           <section className="card card-pad">
-            <div style={{ display: "flex", alignItems: "center", gap: 9 }}><FiShield color="var(--primary)" /><h2 style={{ margin: 0, fontSize: 19 }}>Copia semanal</h2></div>
-            <p className="helper" style={{ lineHeight: 1.55 }}>Descarga un ZIP privado con el Excel de pacientes, citas, documentos y versiones anteriores, organizado como “Ejemplos clientes”.</p>
-            <p className={`status-message ${backupIsCurrent ? "" : "is-error"}`}>
-              {lastBackupDate
-                ? `${backupIsCurrent ? "Copia de esta semana realizada" : "La copia semanal está pendiente"} · ${lastBackupDate.toLocaleString("es-ES", { dateStyle: "medium", timeStyle: "short" })}`
-                : "Todavía no se ha registrado ninguna copia completa."}
-            </p>
-            <button type="button" className="button-secondary" style={{ width: "100%", marginTop: 12 }} disabled={exporting} onClick={downloadWeeklyBackup}><FiDownload /> {exporting ? "Generando ZIP…" : "Descargar copia ahora"}</button>
-            <small className="helper" style={{ display: "block", marginTop: 9 }}>TECA no envía esta copia a servicios externos. Guárdala en una ubicación cifrada.</small>
+            <div style={{ display: "flex", alignItems: "center", gap: 9 }}><FiShield color="var(--primary)" /><h2 style={{ margin: 0, fontSize: 19 }}>Copias de seguridad</h2></div>
+            <p className="helper" style={{ lineHeight: 1.55 }}>Los datos de los clientes y sus archivos están en la carpeta de TECA del ordenador del Excel. Antes de cada cambio que hace TECA en el Excel se guarda una copia en <strong>Pacientes\Copias TECA</strong>.</p>
+            <p className="helper" style={{ lineHeight: 1.55, marginBottom: 0 }}>Haz además una copia periódica de toda la carpeta de TECA en un disco o ubicación cifrada.</p>
           </section>
 
           <section className="card card-pad">

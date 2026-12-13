@@ -4,6 +4,9 @@ import { useNavigate } from "react-router";
 import { FiArrowLeft, FiChevronDown, FiChevronUp, FiPlus, FiTrash2 } from "react-icons/fi";
 import { postCustomerCreate } from "@/API";
 import PreferredCommunicationField from "@/components/PreferredCommunicationField";
+import { formToExcelExtras } from "@/utils/excelFields";
+import { localErrorMessage, syncLocalNow } from "@/utils/localHelper";
+import { useLocalHelper } from "@/utils/useLocalHelper";
 
 const initial = {
   fullName: "", dateBirth: "", emailAddress: "", preferredCommunication: "PHONE",
@@ -28,9 +31,29 @@ const PageCreateCustomers = () => {
   const [phones, setPhones] = useState([]);
   const [phone, setPhone] = useState({ rawValue: "", label: "Móvil", kind: "MOBILE" });
   const [more, setMore] = useState(false);
+  // Los datos personales se guardan en el Excel maestro: solo se piden en el ordenador
+  // donde está (el servidor solo guarda nombre y contacto).
+  const { excelHere } = useLocalHelper();
   const mutation = useMutation({
-    mutationFn: postCustomerCreate,
-    onSuccess: (response) => navigate(`/customers/${response.customer.id}`),
+    mutationFn: async (data) => {
+      const response = await postCustomerCreate(data);
+      if (!excelHere) return { response, excelStatus: "pending" };
+      try {
+        // Añade ya el cliente al Excel con sus datos personales.
+        const { resultado } = await syncLocalNow({ [response.customer.id]: formToExcelExtras(form) });
+        const failed = resultado.error || resultado.errores?.some((item) => item.id === response.customer.id);
+        return {
+          response,
+          excelStatus: failed
+            ? resultado.mensaje || "Cliente creado, pero no se ha podido añadir al Excel todavía. Se reintentará automáticamente."
+            : "added",
+        };
+      } catch (error) {
+        return { response, excelStatus: localErrorMessage(error, "Cliente creado; se añadirá al Excel automáticamente.") };
+      }
+    },
+    onSuccess: ({ response, excelStatus }) =>
+      navigate(`/customers/${response.customer.id}`, { state: { excelStatus } }),
   });
 
   const change = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
@@ -42,13 +65,11 @@ const PageCreateCustomers = () => {
 
   const submit = (event) => {
     event.preventDefault();
+    // Al servidor solo van nombre, teléfonos, email y forma de contacto.
     mutation.mutate({
-      ...form,
-      dateBirth: form.dateBirth || null,
-      cD: form.cD || null,
-      weight: form.weight || null,
-      height: form.height || null,
-      province: form.province || null,
+      fullName: form.fullName,
+      emailAddress: form.emailAddress,
+      preferredCommunication: form.preferredCommunication,
       PhoneNumber: withPendingPhone(phones, phone),
     });
   };
@@ -83,22 +104,28 @@ const PageCreateCustomers = () => {
           </div>
         </section>
 
-        <button type="button" className="button-secondary" onClick={() => setMore((value) => !value)}>{more ? <FiChevronUp /> : <FiChevronDown />} {more ? "Ocultar datos opcionales" : "Añadir más datos opcionales"}</button>
-        {more && (
+        {!excelHere && (
+          <p className="helper" style={{ margin: 0 }}>
+            Los datos personales (fecha de nacimiento, dirección, peso…) se guardan en el Excel maestro.
+            El cliente se añadirá al Excel automáticamente y podrás completarlos desde el ordenador del Excel.
+          </p>
+        )}
+        {excelHere && <button type="button" className="button-secondary" onClick={() => setMore((value) => !value)}>{more ? <FiChevronUp /> : <FiChevronDown />} {more ? "Ocultar datos opcionales" : "Añadir más datos opcionales"}</button>}
+        {excelHere && more && (
           <section className="responsive-two" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: 14 }}>
             <label className="field"><span>Fecha de nacimiento</span><input type="date" name="dateBirth" value={form.dateBirth} onChange={change} /></label>
             <label className="field"><span>Profesión</span><input name="profession" value={form.profession} onChange={change} /></label>
             <label className="field"><span>Dirección</span><input name="address" value={form.address} onChange={change} /></label>
             <label className="field"><span>Población</span><input name="population" value={form.population} onChange={change} /></label>
-            <label className="field"><span>Provincia</span><input name="province" value={form.province} onChange={(event) => setForm((current) => ({ ...current, province: event.target.value.toUpperCase().replaceAll(" ", "_") }))} placeholder="MADRID" /></label>
+            <label className="field"><span>Provincia</span><input name="province" value={form.province} onChange={change} placeholder="Madrid" /></label>
             <label className="field"><span>Código postal</span><input name="cD" inputMode="numeric" value={form.cD} onChange={change} /></label>
             <label className="field"><span>Peso (kg)</span><input type="number" min="0" name="weight" value={form.weight} onChange={change} /></label>
-            <label className="field"><span>Altura (cm)</span><input type="number" min="0" name="height" value={form.height} onChange={change} /></label>
+            <label className="field"><span>Altura</span><input name="height" value={form.height} onChange={change} placeholder="1,70" /></label>
           </section>
         )}
 
         {mutation.isError && <p className="status-message is-error">{mutation.error.response?.data?.message || "No se ha podido crear el cliente"}</p>}
-        <div className="form-actions"><button type="button" className="button-secondary" onClick={() => navigate("/customers")}>Cancelar</button><button className="button-primary" disabled={mutation.isPending}>{mutation.isPending ? "Creando…" : "Crear cliente"}</button></div>
+        <div className="form-actions"><button type="button" className="button-secondary" onClick={() => navigate("/customers")}>Cancelar</button><button className="button-primary" disabled={mutation.isPending}>{mutation.isPending ? (excelHere ? "Creando y añadiendo al Excel…" : "Creando…") : "Crear cliente"}</button></div>
       </form>
     </main>
   );

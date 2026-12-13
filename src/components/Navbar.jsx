@@ -15,6 +15,7 @@ import {
   FiX,
 } from "react-icons/fi";
 import { useAuth } from "@/context/AuthContext";
+import { removeOldOfficeCache } from "@/utils/removeOldOfficeCache";
 
 const links = [
   { label: "Agenda", path: "/home", icon: FiCalendar },
@@ -36,19 +37,9 @@ const Navbar = () => {
       ]
     : [];
 
-  // Precarga el editor de documentos en segundo plano (una vez por equipo) para que
-  // abrir una ficha no tenga que esperar a descargar LibreOffice.
+  // Libera la copia del antiguo editor LibreOffice que el navegador guardó en este equipo.
   useEffect(() => {
-    const run = () => {
-      const moduleUrl = new URL("/office/runtime-cache.js", window.location.origin).href;
-      import(/* @vite-ignore */ moduleUrl)
-        .then((officeCache) => officeCache.warmRuntimeInBackground())
-        .catch(() => {});
-    };
-    const idle = window.requestIdleCallback
-      ? window.requestIdleCallback(run, { timeout: 15000 })
-      : window.setTimeout(run, 5000);
-    return () => (window.cancelIdleCallback ? window.cancelIdleCallback(idle) : window.clearTimeout(idle));
+    removeOldOfficeCache();
   }, []);
 
   const initials = `${user?.name?.[0] || "T"}${user?.lastName?.[0] || ""}`;

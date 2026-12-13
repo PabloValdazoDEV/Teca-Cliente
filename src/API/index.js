@@ -133,6 +133,17 @@ const getSystemStatus = async () => {
   return response.data;
 };
 
+// Autoriza el ordenador del Excel maestro a sincronizar clientes. Devuelve el token
+// una sola vez; la web se lo pasa directamente al auxiliar de ese ordenador.
+const createSyncDevice = async (name) => {
+  const response = await api.post("/sync/devices", { name });
+  return response.data;
+};
+
+// Dirección absoluta de la API para el auxiliar (VITE_API_URL puede ser relativa).
+const absoluteApiUrl = () =>
+  new URL(api.defaults.baseURL, window.location.origin).href.replace(/\/+$/, "");
+
 const postCustomerCreate = async (data) => {
   try {
     const response = await api.post("/customers/create", data);
@@ -176,18 +187,6 @@ const putCustomerEdit = async (data) => {
     throw error;
   }
 }
-
-// Archivar (solo administración). Si el paciente tiene citas futuras, el servidor
-// responde 409 con `futureAppointments` y hay que confirmar su cancelación.
-const archiveCustomer = async (id, { cancelFutureAppointments = false } = {}) => {
-  const response = await api.post(`/customers/${id}/archive`, { cancelFutureAppointments });
-  return response.data;
-};
-
-const restoreCustomer = async (id) => {
-  const response = await api.post(`/customers/${id}/restore`, {});
-  return response.data;
-};
 
 const getCustomerDetail = async (id) => {
   const response = await api.get(`/customers/detail/${id}`);
@@ -242,17 +241,6 @@ const downloadDocument = async (docId, fileName, version) => {
   link.download = fileName || "documento";
   link.click();
   URL.revokeObjectURL(url);
-};
-
-const downloadFullExport = async () => {
-  const response = await api.get("/docs/export/all", { responseType: "blob" });
-  const url = URL.createObjectURL(response.data);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `TECA-export-${new Date().toISOString().slice(0, 10)}.zip`;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-  return { exportedAt: response.headers["x-teca-exported-at"] || new Date().toISOString() };
 };
 
 const getAllFcihas = async (id) => {
@@ -330,13 +318,13 @@ export {
   getAppConfig,
   updateClinic,
   getSystemStatus,
+  createSyncDevice,
+  absoluteApiUrl,
   postCustomerCreate,
   getAllCustomers,
   searchCustomers,
   getCustomerEdit,
   putCustomerEdit,
-  archiveCustomer,
-  restoreCustomer,
   getCustomerDetail,
   getCustomerAccessLog,
   uploadCustomerDocument,
@@ -345,7 +333,6 @@ export {
   getDocumentBlob,
   getDocumentMetadata,
   downloadDocument,
-  downloadFullExport,
   getAllFcihas,
   postFcihaCreate,
   DeleteFciha,
