@@ -99,6 +99,7 @@ const ExcelComputerCard = () => {
   let summary;
   let ok = false;
   if (helper.isLoading) summary = "Comprobando…";
+  else if (helper.originRejected) summary = "El auxiliar no admite esta dirección";
   else if (!helper.available) summary = "No disponible en este ordenador";
   else if (!estructura.elegida) summary = "Sin elegir";
   else if (!estructura.completa) summary = "La carpeta elegida está incompleta";
@@ -146,15 +147,28 @@ const ExcelComputerCard = () => {
         <div className="excel-folder-panel">
           {!helper.available ? (
             <>
-              <p className="helper" style={{ margin: 0 }}>
-                Para elegir la carpeta y abrir los archivos con Word y Excel, el auxiliar de TECA tiene que estar
-                instalado y abierto en este ordenador. Los clientes y las citas se ven igualmente.
-              </p>
-              {!window.isSecureContext && (
+              {helper.originRejected ? (
+                <p className="status-message is-error" style={{ margin: 0 }}>
+                  El auxiliar de TECA está instalado en este ordenador, pero no admite esta dirección
+                  ({window.location.origin}). Instala el paquete del auxiliar actualizado (instalar.cmd): conserva
+                  la carpeta y la conexión.
+                </p>
+              ) : !window.isSecureContext ? (
                 <p className="status-message is-error" style={{ margin: 0 }}>
                   Esta página se ha abierto por http ({window.location.host}) y el navegador no la deja hablar con el
-                  auxiliar. En este ordenador ábrela con https o como http://localhost:{window.location.port || "80"}.
+                  auxiliar. Ábrela con https (https://{window.location.host}) o, en el propio ordenador, con
+                  localhost.
                 </p>
+              ) : (
+                <div className="helper" style={{ display: "grid", gap: 6 }}>
+                  <span>El navegador no encuentra el auxiliar de TECA en este ordenador. Comprueba:</span>
+                  <span>1. Que está instalado (instalar.cmd) y abierto. Al abrir{" "}
+                    <a href="http://127.0.0.1:47800/estado" target="_blank" rel="noreferrer">http://127.0.0.1:47800/estado</a>{" "}
+                    debe salir un texto; si dice «No se puede acceder», no está abierto.</span>
+                  <span>2. Que el navegador tiene permiso: icono a la izquierda de la dirección → Configuración del sitio →
+                    «Acceso a la red local» → Permitir. Después pulsa «Comprobar de nuevo».</span>
+                  <span>Los clientes y las citas se ven igualmente.</span>
+                </div>
               )}
               <div>
                 <button className="button-secondary" disabled={helper.isFetching} onClick={() => helper.refetch()}>

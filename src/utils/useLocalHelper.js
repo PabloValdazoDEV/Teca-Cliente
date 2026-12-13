@@ -15,6 +15,9 @@ export function useLocalHelper(options = {}) {
   return {
     ...query,
     available: Boolean(status),
+    // El auxiliar está en este ordenador pero no admite la dirección de esta web
+    // (paquete instalado para otra dirección).
+    originRejected: query.error?.code === "ORIGEN_NO_PERMITIDO",
     folderReady: Boolean(status?.estructura?.completa),
     excelHere: Boolean(status?.estructura?.completa && status?.sincronizacion?.configurada),
   };
