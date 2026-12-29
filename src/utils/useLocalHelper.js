@@ -14,7 +14,8 @@ export function useLocalHelper(options = {}) {
   const status = query.data;
   return {
     ...query,
-    available: Boolean(status),
+    // Un auxiliar antiguo puede responder sin estos datos: se trata como no disponible.
+    available: Boolean(status?.estructura && status?.sincronizacion),
     // El auxiliar está en este ordenador pero no admite la dirección de esta web
     // (paquete instalado para otra dirección).
     originRejected: query.error?.code === "ORIGEN_NO_PERMITIDO",

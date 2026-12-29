@@ -8,7 +8,6 @@ import PageCustomers from "./page/PageCustomers";
 import PageCreateCustomers from "./page/PageCreateCustomers";
 import PageEditCustomers from "./page/PageEditCustomers";
 import PageHome from "./page/PageHome";
-import PageViewDoc from "./page/PageViewDoc";
 import PageForgotPassword from "./page/PageForgotPassword";
 import PageResetPassword from "./page/PageResetPassword";
 import PageProfile from "./page/PageProfile";
@@ -134,20 +133,6 @@ function App() {
               <Route
                 path="edit/:id"
                 element={<PrivateRoute element={<PageEditCustomers />} />}
-              />
-              <Route
-                path=":id"
-                element={<PrivateRoute element={<PageCustomerDetail />} />}
-              />
-            </Route>
-            <Route path="docs">
-              <Route
-                path="fichas/edit/:id"
-                element={<PrivateRoute element={<PageCustomers />} />}
-              />
-              <Route
-                path="fichas/:id"
-                element={<PrivateRoute element={<PageViewDoc />} />}
               />
               <Route
                 path=":id"

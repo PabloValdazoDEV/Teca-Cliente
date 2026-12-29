@@ -13,18 +13,25 @@ import {
   LocalHelperUnavailableError,
   openLocalFile,
 } from "@/utils/localHelper";
+import { useLocalHelper } from "@/utils/useLocalHelper";
+
+const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
 
 const OPEN_ERRORS = {
   ARCHIVO_NO_ENCONTRADO: "El archivo ya no está en la carpeta. Actualiza la lista.",
   TIPO_NO_PERMITIDO: "Por seguridad, TECA no abre programas, scripts ni accesos directos.",
 };
 
-function notFoundReason(error, data) {
+function notFoundReason(error, data, originRejected) {
+  if (originRejected) {
+    return `El auxiliar de TECA de este equipo no admite esta dirección (${window.location.origin}). Instala la versión nueva desde Clientes → Carpeta de TECA.`;
+  }
   if (error instanceof LocalHelperUnavailableError) {
-    return "El auxiliar de TECA no está activo en este equipo. Su estado se ve en Clientes.";
+    return "El auxiliar de TECA no está instalado o no está activo en este equipo. Se instala desde Clientes → Carpeta de TECA.";
   }
   if (error) return "No se ha podido consultar la carpeta de TECA.";
-  const { estructura } = data;
+  const estructura = data?.estructura;
+  if (!estructura) return "El auxiliar de TECA de este equipo está desactualizado. Instala la versión nueva.";
   if (!estructura.elegida) {
     return "Todavía no se ha elegido la carpeta principal de TECA en este equipo (se elige en Clientes).";
   }
@@ -39,6 +46,7 @@ function notFoundReason(error, data) {
 // el Word/Excel del ordenador a través del auxiliar local.
 const LocalFilesPanel = ({ customer }) => {
   const [status, setStatus] = useState({ text: "", error: false });
+  const { originRejected } = useLocalHelper();
   const folderNames = [customer.legacyFolderName, customer.fullName];
   const folder = useQuery({
     queryKey: ["local-folder", customer.id, ...folderNames],
@@ -77,8 +85,12 @@ const LocalFilesPanel = ({ customer }) => {
         return;
       }
       setStatus({ text: `Carpeta principal de TECA: ${result.carpetaTeca}`, error: false });
-      // La carpeta afecta a todos los clientes.
-      await queryClient.invalidateQueries({ queryKey: ["local-folder"] });
+      // La carpeta afecta a todos los clientes, al estado del auxiliar y a las plantillas.
+      await Promise.all(
+        ["local-folder", "local-helper-status", "local-templates", "local-client"].map((key) =>
+          queryClient.invalidateQueries({ queryKey: [key] })
+        )
+      );
     },
     onError: (error) =>
       setStatus({
@@ -94,9 +106,12 @@ const LocalFilesPanel = ({ customer }) => {
       }),
   });
 
+  // Nombre de la carpeta del cliente en Datos adjuntos (la real si ya existe).
+  const clientFolderName = folder.data?.carpeta || customer.legacyFolderName || customer.fullName;
+
   // Crear (o completar) la carpeta del cliente con las plantillas de Fichas Paciente.
   const templatesMutation = useMutation({
-    mutationFn: () => createLocalClientFolder(customer.legacyFolderName || customer.fullName),
+    mutationFn: () => createLocalClientFolder(clientFolderName),
     onMutate: () => setStatus({ text: "Creando los archivos del cliente…", error: false }),
     onSuccess: async (result) => {
       setStatus({
@@ -115,8 +130,6 @@ const LocalFilesPanel = ({ customer }) => {
   const found = folder.data?.encontrada;
   const folderReady = Boolean(folder.data?.estructura?.completa);
   const inExcel = customer.legacySourceRow !== null && customer.legacySourceRow !== undefined;
-  // Nombre de la carpeta del cliente en Datos adjuntos (la real si ya existe).
-  const clientFolderName = folder.data?.carpeta || customer.legacyFolderName || customer.fullName;
   const canAddFiles = folderReady && (found || inExcel);
   const fileInput = useRef(null);
 
@@ -129,19 +142,31 @@ const LocalFilesPanel = ({ customer }) => {
   });
   const refreshFolder = () => queryClient.invalidateQueries({ queryKey: ["local-folder", customer.id] });
 
+  // Se suben de uno en uno; si alguno falla, se sigue con los demás y se dice cuál.
   const uploadMutation = useMutation({
     mutationFn: async (files) => {
       const saved = [];
-      for (const file of files) saved.push((await uploadLocalFile(clientFolderName, file)).nombre);
-      return saved;
+      const failed = [];
+      for (const [index, file] of files.entries()) {
+        setStatus({ text: `Subiendo ${file.name} (${index + 1} de ${files.length})…`, error: false });
+        if (file.size > MAX_UPLOAD_BYTES) {
+          failed.push(`${file.name}: ${localErrorMessage({ code: "ARCHIVO_DEMASIADO_GRANDE" })}`);
+          continue;
+        }
+        try {
+          saved.push((await uploadLocalFile(clientFolderName, file)).nombre);
+        } catch (error) {
+          failed.push(`${file.name}: ${localErrorMessage(error, "no se ha podido subir")}`);
+        }
+      }
+      return { saved, failed };
     },
-    onMutate: (files) => setStatus({ text: `Subiendo ${files.length} archivo(s)…`, error: false }),
-    onSuccess: async (saved) => {
-      setStatus({ text: `Guardado en la carpeta del cliente: ${saved.join(", ")}`, error: false });
-      await refreshFolder();
-    },
-    onError: async (error) => {
-      setStatus({ text: localErrorMessage(error, "No se ha podido subir el archivo."), error: true });
+    onSettled: async (result, error) => {
+      const parts = [];
+      if (result?.saved.length) parts.push(`Guardado en la carpeta del cliente: ${result.saved.join(", ")}.`);
+      if (result?.failed.length) parts.push(`No subido: ${result.failed.join(" · ")}`);
+      if (error) parts.push(localErrorMessage(error, "No se ha podido subir el archivo."));
+      setStatus({ text: parts.join(" "), error: Boolean(error || result?.failed.length) });
       await refreshFolder();
     },
   });
@@ -267,7 +292,7 @@ const LocalFilesPanel = ({ customer }) => {
         <div className="card-pad" style={{ paddingTop: 0 }}>
           <strong>No se han encontrado los archivos en este ordenador</strong>
           <p className="helper" style={{ margin: "4px 0 0" }}>
-            {notFoundReason(folder.error, folder.data)}
+            {notFoundReason(folder.error, folder.data, originRejected)}
           </p>
           {helperActive && <div style={{ marginTop: 12 }}>{chooseButton}</div>}
         </div>

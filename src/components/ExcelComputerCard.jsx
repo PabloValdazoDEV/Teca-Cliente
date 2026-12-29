@@ -1,6 +1,7 @@
+/* eslint-disable react/prop-types */
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FiAlertTriangle, FiCheckCircle, FiChevronDown, FiChevronUp, FiFolder, FiLink, FiRefreshCw, FiSearch } from "react-icons/fi";
+import { FiAlertTriangle, FiCheckCircle, FiChevronDown, FiChevronUp, FiDownload, FiFolder, FiLink, FiRefreshCw, FiSearch } from "react-icons/fi";
 import { absoluteApiUrl, createSyncDevice } from "@/API";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -26,6 +27,32 @@ const FolderGuide = () => (
    └─ 📁 Datos adjuntos    (una carpeta por cliente)`}</pre>
   </div>
 );
+
+const isWindows = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent);
+
+// Descarga del instalador (un solo .exe que se instala con doble clic).
+const InstallHelper = ({ update = false }) =>
+  isWindows ? (
+    <div style={{ display: "grid", gap: 10 }}>
+      <span>
+        {update
+          ? "Descarga e instala la versión nueva del auxiliar de TECA (conserva la carpeta y la conexión):"
+          : "Para abrir los archivos con Word/Excel y usar el Excel de pacientes en este ordenador, instala el auxiliar de TECA. Solo hay que hacerlo una vez y solo en el ordenador del Excel."}
+      </span>
+      <div>
+        <a className="button-primary" href={`${absoluteApiUrl()}/descargas/auxiliar-windows`} download>
+          <FiDownload /> Descargar el instalador
+        </a>
+      </div>
+      <ol className="helper" style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4 }}>
+        <li>Cuando termine la descarga, ábrelo (doble clic). Si el navegador pregunta, elige «Conservar».</li>
+        <li>Si Windows avisa, pulsa «Más información» → «Ejecutar de todas formas».</li>
+        <li>Se instala solo y vuelve a abrir TECA. Si pregunta por el acceso a la red local, pulsa «Permitir».</li>
+      </ol>
+    </div>
+  ) : (
+    <span>El auxiliar de TECA solo está disponible para Windows. En este ordenador los clientes y las citas se ven igualmente.</span>
+  );
 
 function syncSummary(result) {
   if (!result) return "";
@@ -138,7 +165,7 @@ const ExcelComputerCard = () => {
             aria-expanded={open}
             onClick={() => setOpen((value) => !value)}
           >
-            {helper.available ? "Opciones" : "Ver por qué"} {open ? <FiChevronUp /> : <FiChevronDown />}
+            {helper.available ? "Opciones" : isWindows ? "Instalar en este ordenador" : "Ver por qué"} {open ? <FiChevronUp /> : <FiChevronDown />}
           </button>
         )}
       </div>
@@ -148,11 +175,13 @@ const ExcelComputerCard = () => {
           {!helper.available ? (
             <>
               {helper.originRejected ? (
-                <p className="status-message is-error" style={{ margin: 0 }}>
-                  El auxiliar de TECA está instalado en este ordenador, pero no admite esta dirección
-                  ({window.location.origin}). Instala el paquete del auxiliar actualizado (instalar.cmd): conserva
-                  la carpeta y la conexión.
-                </p>
+                <>
+                  <p className="status-message is-error" style={{ margin: 0 }}>
+                    El auxiliar de TECA está instalado en este ordenador, pero no admite esta dirección
+                    ({window.location.origin}).
+                  </p>
+                  <InstallHelper update />
+                </>
               ) : !window.isSecureContext ? (
                 <p className="status-message is-error" style={{ margin: 0 }}>
                   Esta página se ha abierto por http ({window.location.host}) y el navegador no la deja hablar con el
@@ -160,14 +189,18 @@ const ExcelComputerCard = () => {
                   localhost.
                 </p>
               ) : (
-                <div className="helper" style={{ display: "grid", gap: 6 }}>
-                  <span>El navegador no encuentra el auxiliar de TECA en este ordenador. Comprueba:</span>
-                  <span>1. Que está instalado (instalar.cmd) y abierto. Al abrir{" "}
-                    <a href="http://127.0.0.1:47800/estado" target="_blank" rel="noreferrer">http://127.0.0.1:47800/estado</a>{" "}
-                    debe salir un texto; si dice «No se puede acceder», no está abierto.</span>
-                  <span>2. Que el navegador tiene permiso: icono a la izquierda de la dirección → Configuración del sitio →
-                    «Acceso a la red local» → Permitir. Después pulsa «Comprobar de nuevo».</span>
-                  <span>Los clientes y las citas se ven igualmente.</span>
+                <div style={{ display: "grid", gap: 12 }}>
+                  <InstallHelper />
+                  <details className="helper">
+                    <summary style={{ cursor: "pointer" }}>¿Ya está instalado y sigue sin aparecer?</summary>
+                    <div style={{ display: "grid", gap: 6, marginTop: 8 }}>
+                      <span>1. Que está abierto. Al abrir{" "}
+                        <a href="http://127.0.0.1:47800/estado" target="_blank" rel="noreferrer">http://127.0.0.1:47800/estado</a>{" "}
+                        debe salir un texto; si dice «No se puede acceder», vuelve a abrir el instalador o reinicia el ordenador.</span>
+                      <span>2. Que el navegador tiene permiso: icono a la izquierda de la dirección → Configuración del sitio →
+                        «Acceso a la red local» → Permitir. Después pulsa «Comprobar de nuevo».</span>
+                    </div>
+                  </details>
                 </div>
               )}
               <div>

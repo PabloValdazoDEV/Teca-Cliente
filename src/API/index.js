@@ -198,101 +198,6 @@ const getCustomerAccessLog = async (id) => {
   return response.data;
 };
 
-const uploadCustomerDocument = async (customerId, file) => {
-  const body = new FormData();
-  body.append("file", file);
-  const response = await api.post(`/docs/customer/${customerId}/upload`, body);
-  return response.data;
-};
-
-const createCustomerTemplates = async (customerId) => {
-  const response = await api.post(`/docs/customer/${customerId}/templates`, {});
-  return response.data;
-};
-
-const uploadDocumentVersion = async (docId, file) => {
-  const body = new FormData();
-  body.append("file", file);
-  const response = await api.post(`/docs/file/${docId}/version`, body);
-  return response.data;
-};
-
-const getDocumentBlob = async (docId, version) => {
-  const response = await api.get(`/docs/file/${docId}/content`, {
-    params: version ? { version } : {},
-    responseType: "blob",
-  });
-  return response.data;
-};
-
-const getDocumentMetadata = async (docId) => {
-  const response = await api.get(`/docs/file/${docId}`);
-  return response.data;
-};
-
-const downloadDocument = async (docId, fileName, version) => {
-  const response = await api.get(`/docs/file/${docId}/content`, {
-    params: { download: true, ...(version ? { version } : {}) },
-    responseType: "blob",
-  });
-  const url = URL.createObjectURL(response.data);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName || "documento";
-  link.click();
-  URL.revokeObjectURL(url);
-};
-
-const getAllFcihas = async (id) => {
-  try {
-    const response = await api.get(`/docs/ficha/${id}`)
-    return response.data
-  } catch (error) {
-    console.error("Error en getAllFcihas:", error);
-    throw error;
-  }
-}
-
-const postFcihaCreate = async (data) =>{
-
-  try {
-    await api.post(`/docs/ficha/${data.docId}`, data)
-  } catch (error) {
-    console.error("Error en postFcihaCreate:", error);
-    throw error;
-  }
-}
-
-const DeleteFciha = async (data) =>{
-
-  try {
-    await api.delete(`/docs/ficha/${data}`)
-  } catch (error) {
-    console.error("Error en DeleteFciha:", error);
-    throw error;
-  }
-}
-
-const DeleteDoc = async (data) =>{
-
-  try {
-    await api.delete(`/docs/${data}`)
-  } catch (error) {
-    console.error("Error en DeleteDoc:", error);
-    throw error;
-  }
-}
-
-const putFcihaEdit = async (data) =>{
-
-  try {
-    await api.put(`/docs/ficha/${data.fichaId}`, data)
-  } catch (error) {
-    console.error("Error en putFcihaEdit:", error);
-    throw error;
-  }
-}
-
 export {
   tryLogin,
   tryRegister,
@@ -327,15 +232,4 @@ export {
   putCustomerEdit,
   getCustomerDetail,
   getCustomerAccessLog,
-  uploadCustomerDocument,
-  createCustomerTemplates,
-  uploadDocumentVersion,
-  getDocumentBlob,
-  getDocumentMetadata,
-  downloadDocument,
-  getAllFcihas,
-  postFcihaCreate,
-  DeleteFciha,
-  putFcihaEdit,
-  DeleteDoc,
 };

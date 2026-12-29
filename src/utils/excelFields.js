@@ -3,6 +3,26 @@
 
 const text = (value) => (value === null || value === undefined ? "" : String(value).trim());
 
+const comparable = (value) =>
+  String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+
+// ¿La fila del Excel sigue siendo de este cliente? (si la tabla se ordena o se insertan
+// filas, en su número de fila puede haber otra persona).
+export const excelRowMatches = (excelClient, customer) =>
+  [customer?.fullName, customer?.legacyFolderName].some(
+    (name) => name && comparable(name) === comparable(excelClient?.nombre)
+  );
+
+// El nombre es también el de la carpeta del cliente en "Datos adjuntos": mismas reglas
+// que el auxiliar y el servidor. Devuelve el motivo si no vale.
+export const folderNameProblem = (name) => {
+  const value = String(name || "").trim();
+  if (value.length > 150) return "El nombre no puede superar 150 caracteres.";
+  if (/[\\/:*?"<>|]/.test(value)) return 'El nombre no puede contener \\ / : * ? " < > |';
+  if (value.endsWith(".")) return "El nombre no puede acabar en punto.";
+  return null;
+};
+
 // Formulario → columnas del Excel (sin nombre ni teléfonos).
 export const formToExcelExtras = (form) => ({
   fechaNacimiento: form.dateBirth || "",

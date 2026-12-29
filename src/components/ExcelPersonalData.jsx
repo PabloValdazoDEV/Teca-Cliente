@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import { useQuery } from "@tanstack/react-query";
-import { EXCEL_PERSONAL_FIELDS } from "@/utils/excelFields";
+import { EXCEL_PERSONAL_FIELDS, excelRowMatches } from "@/utils/excelFields";
 import { getLocalClient, LocalHelperUnavailableError } from "@/utils/localHelper";
 import { useLocalHelper } from "@/utils/useLocalHelper";
 
@@ -42,6 +42,13 @@ const ExcelPersonalData = ({ customer }) => {
     excelContent = (
       <p className="status-message is-error" style={{ margin: 0 }}>
         No se encuentra a este cliente en la fila {row} del Excel maestro.
+      </p>
+    );
+  } else if (!excelRowMatches(excelClient.data.cliente, customer)) {
+    excelContent = (
+      <p className="status-message is-error" style={{ margin: 0 }}>
+        En la fila {row} del Excel maestro ahora está «{excelClient.data.cliente.nombre}», no este cliente. Puede que
+        la tabla se haya ordenado o se hayan insertado filas: deshazlo (hay copia en Pacientes\Copias TECA).
       </p>
     );
   } else {

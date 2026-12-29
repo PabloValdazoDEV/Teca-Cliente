@@ -4,8 +4,8 @@ import { useNavigate } from "react-router";
 import { FiArrowLeft, FiChevronDown, FiChevronUp, FiPlus, FiTrash2 } from "react-icons/fi";
 import { postCustomerCreate } from "@/API";
 import PreferredCommunicationField from "@/components/PreferredCommunicationField";
-import { formToExcelExtras } from "@/utils/excelFields";
-import { localErrorMessage, syncLocalNow } from "@/utils/localHelper";
+import { folderNameProblem, formToExcelExtras } from "@/utils/excelFields";
+import { LOCAL_WRITE_ERRORS, localErrorMessage, syncLocalNow } from "@/utils/localHelper";
 import { useLocalHelper } from "@/utils/useLocalHelper";
 
 const initial = {
@@ -25,6 +25,24 @@ const addOnEnter = (add) => (event) => {
   }
 };
 
+// Errores que no se arreglan solos al reintentar.
+const PERMANENT = new Set(["NOMBRE_DUPLICADO", "NOMBRE_NO_VALIDO", "DATOS_NO_VALIDOS", "CARPETA_YA_EXISTE"]);
+
+function excelStatusFrom(resultado, id) {
+  if (resultado.omitida) return "Cliente creado. Se añadirá al Excel cuando el ordenador del Excel esté listo.";
+  const own = resultado.errores?.find((item) => item.id === id);
+  if (own) {
+    const reason = LOCAL_WRITE_ERRORS[own.error] || "No se ha podido añadir al Excel.";
+    return PERMANENT.has(own.error)
+      ? `Cliente creado, pero no se ha podido añadir al Excel: ${reason} Cámbiale el nombre para que se añada.`
+      : `Cliente creado. ${reason} Se añadirá automáticamente con sus datos.`;
+  }
+  if (resultado.error) {
+    return `Cliente creado. ${LOCAL_WRITE_ERRORS[resultado.error] || resultado.mensaje || ""} Se añadirá al Excel automáticamente con sus datos.`;
+  }
+  return "added";
+}
+
 const PageCreateCustomers = () => {
   const navigate = useNavigate();
   const [form, setForm] = useState(initial);
@@ -40,14 +58,9 @@ const PageCreateCustomers = () => {
       if (!excelHere) return { response, excelStatus: "pending" };
       try {
         // Añade ya el cliente al Excel con sus datos personales.
+        // Si ahora no se puede (Excel abierto…), el auxiliar guarda los datos y reintenta.
         const { resultado } = await syncLocalNow({ [response.customer.id]: formToExcelExtras(form) });
-        const failed = resultado.error || resultado.errores?.some((item) => item.id === response.customer.id);
-        return {
-          response,
-          excelStatus: failed
-            ? resultado.mensaje || "Cliente creado, pero no se ha podido añadir al Excel todavía. Se reintentará automáticamente."
-            : "added",
-        };
+        return { response, excelStatus: excelStatusFrom(resultado, response.customer.id) };
       } catch (error) {
         return { response, excelStatus: localErrorMessage(error, "Cliente creado; se añadirá al Excel automáticamente.") };
       }
@@ -63,8 +76,10 @@ const PageCreateCustomers = () => {
     setPhone({ rawValue: "", label: "Móvil", kind: "MOBILE" });
   };
 
+  const nameProblem = folderNameProblem(form.fullName);
   const submit = (event) => {
     event.preventDefault();
+    if (nameProblem) return;
     // Al servidor solo van nombre, teléfonos, email y forma de contacto.
     mutation.mutate({
       fullName: form.fullName,
@@ -82,7 +97,7 @@ const PageCreateCustomers = () => {
       <form onSubmit={submit} className="card card-pad customer-form-card" style={{ display: "grid", gap: 22 }}>
         <section style={{ display: "grid", gap: 14 }}>
           <h2 style={{ margin: 0, fontSize: 18 }}>Datos imprescindibles</h2>
-          <label className="field"><span>Nombre completo *</span><input name="fullName" value={form.fullName} onChange={change} required maxLength={200} autoFocus placeholder="Nombre y apellidos" /></label>
+          <label className="field"><span>Nombre completo *</span><input name="fullName" value={form.fullName} onChange={change} required maxLength={200} autoFocus placeholder="Nombre y apellidos" aria-invalid={Boolean(nameProblem)} />{nameProblem && <span className="status-message is-error" style={{ margin: 0 }}>{nameProblem}</span>}</label>
         </section>
 
         <section style={{ display: "grid", gap: 14, paddingTop: 20, borderTop: "1px solid var(--line)" }}>
