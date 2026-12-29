@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { isMobileDevice } from "@/utils/device";
 import { getLocalHelperStatus } from "@/utils/localHelper";
 
 // Estado del auxiliar de TECA en este ordenador. `excelHere` indica que aquí está el
@@ -10,6 +11,8 @@ export function useLocalHelper(options = {}) {
     retry: false,
     staleTime: 30_000,
     ...options,
+    // En móviles y tabletas no hay auxiliar: ni se intenta.
+    enabled: !isMobileDevice() && (options.enabled ?? true),
   });
   const status = query.data;
   return {

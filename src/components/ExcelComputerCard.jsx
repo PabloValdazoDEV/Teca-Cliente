@@ -54,6 +54,27 @@ const InstallHelper = ({ update = false }) =>
     <span>El auxiliar de TECA solo está disponible para Windows. En este ordenador los clientes y las citas se ven igualmente.</span>
   );
 
+// Pasos para dejar listo el ordenador del Excel, con los hechos marcados.
+const SETUP_STEPS = [
+  "Instalar el auxiliar de TECA en este ordenador",
+  "Elegir la carpeta principal de TECA",
+  "Conectar con el servidor (lo hace un administrador)",
+];
+
+const SetupSteps = ({ done }) => (
+  <ol className="excel-setup-steps">
+    {SETUP_STEPS.map((label, index) => {
+      const state = index < done ? "done" : index === done ? "current" : "todo";
+      return (
+        <li key={label} className={`is-${state}`}>
+          <span className="excel-setup-dot">{state === "done" ? <FiCheckCircle /> : index + 1}</span>
+          <span>{label}</span>
+        </li>
+      );
+    })}
+  </ol>
+);
+
 function syncSummary(result) {
   if (!result) return "";
   if (result.omitida === "SIN_CONFIGURAR") return "Este ordenador todavía no está conectado con el servidor.";
@@ -81,7 +102,11 @@ const ExcelComputerCard = () => {
 
   const chooseFolder = useMutation({
     mutationFn: chooseLocalTecaFolder,
-    onMutate: () => setMessage({ text: "Elige la carpeta en la ventana que se ha abierto en este ordenador…", error: false }),
+    onMutate: () =>
+      setMessage({
+        text: "Se ha abierto una ventana para elegir la carpeta. Si no la ves, búscala en la barra de tareas de Windows (abajo).",
+        error: false,
+      }),
     onSuccess: (result) => {
       setMessage(result.cancelado ? { text: "", error: false } : { text: `Carpeta principal: ${result.carpetaTeca}`, error: false });
       refresh();
@@ -122,15 +147,18 @@ const ExcelComputerCard = () => {
   const sincronizacion = status?.sincronizacion;
   const busy = chooseFolder.isPending || connect.isPending || sync.isPending;
 
+  // Pasos hechos (0-3) para dejar listo este ordenador.
+  const stepsDone = !helper.available ? 0 : !estructura.completa ? 1 : !sincronizacion.configurada ? 2 : 3;
+
   // Estado resumido para la barra.
   let summary;
   let ok = false;
   if (helper.isLoading) summary = "Comprobando…";
   else if (helper.originRejected) summary = "El auxiliar no admite esta dirección";
   else if (!helper.available) summary = "No disponible en este ordenador";
-  else if (!estructura.elegida) summary = "Sin elegir";
-  else if (!estructura.completa) summary = "La carpeta elegida está incompleta";
-  else if (!sincronizacion.configurada) summary = "Elegida · sin conectar con el servidor";
+  else if (!estructura.elegida) summary = "Paso 2 de 3: elegir la carpeta";
+  else if (!estructura.completa) summary = "Paso 2 de 3: la carpeta elegida está incompleta";
+  else if (!sincronizacion.configurada) summary = "Paso 3 de 3: conectar con el servidor";
   else if (sincronizacion.ultimoError) summary = "Error al sincronizar";
   else {
     summary = `Conectada · ${estructura.carpetaTeca.split(/[\\/]/).filter(Boolean).at(-1)}`;
@@ -145,11 +173,6 @@ const ExcelComputerCard = () => {
         <div className="excel-folder-bar-text">
           <strong>Carpeta de TECA</strong>
           <span className="helper">{summary}</span>
-          {needsFolder && !message.text && (
-            <span className="helper excel-folder-hint">
-              Elige la carpeta que contiene Pacientes (con PACIENTES.xlsm), Fichas Paciente y Datos adjuntos.
-            </span>
-          )}
           {message.text && !open && (
             <span className={message.error ? "excel-folder-bar-error" : "helper excel-folder-hint"}>{message.text}</span>
           )}
@@ -170,9 +193,12 @@ const ExcelComputerCard = () => {
         )}
       </div>
 
-      {open && !needsFolder && (
+      {(open || needsFolder) && !helper.isLoading && (
         <div className="excel-folder-panel">
-          {!helper.available ? (
+          {stepsDone < 3 && <SetupSteps done={stepsDone} />}
+          {needsFolder ? (
+            <FolderGuide />
+          ) : !helper.available ? (
             <>
               {helper.originRejected ? (
                 <>
@@ -232,6 +258,13 @@ const ExcelComputerCard = () => {
                   </strong>
                 </div>
               </div>
+              {stepsDone === 3 && (
+                <p className="helper" style={{ margin: 0 }}>
+                  Se sincroniza solo, sin pulsar nada: al guardar el Excel, al crear o editar clientes desde TECA y
+                  cada 3 minutos. Los clientes creados en otros ordenadores se añaden al Excel, con su carpeta y sus
+                  fichas, en menos de un minuto (con este ordenador encendido y PACIENTES.xlsm cerrado).
+                </p>
+              )}
               {sincronizacion.ultimoError && <p className="status-message is-error" style={{ margin: 0 }}>{sincronizacion.ultimoError}</p>}
               {message.text && <p className={`status-message ${message.error ? "is-error" : ""}`} style={{ margin: 0 }}>{message.text}</p>}
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>

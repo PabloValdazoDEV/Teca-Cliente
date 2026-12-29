@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { FiChevronLeft, FiChevronRight, FiEdit3, FiEye, FiPlus, FiSearch } from "react-icons/fi";
 import { getAllCustomers } from "@/API";
+import { isMobileDevice } from "@/utils/device";
 import ExcelComputerCard from "@/components/ExcelComputerCard";
 import { CHANNEL_LABELS, phoneText, preferredPhone, telHref } from "@/utils/contact";
 
@@ -31,7 +32,7 @@ const PageCustomers = () => {
         </div>
       </header>
 
-      <div style={{ marginBottom: 16 }}><ExcelComputerCard /></div>
+      {!isMobileDevice() && <div style={{ marginBottom: 16 }}><ExcelComputerCard /></div>}
 
       <section className="card" style={{ marginBottom: 16, padding: 14 }}>
         <form onSubmit={submitSearch} className="customer-search-form">

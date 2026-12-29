@@ -14,6 +14,7 @@ import {
   openLocalFile,
 } from "@/utils/localHelper";
 import { useLocalHelper } from "@/utils/useLocalHelper";
+import { isMobileDevice } from "@/utils/device";
 
 const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
 
@@ -351,4 +352,17 @@ const LocalFilesPanel = ({ customer }) => {
   );
 };
 
-export default LocalFilesPanel;
+// En móviles y tabletas no se puede abrir la carpeta del ordenador: solo un aviso.
+const DocumentsPanel = (props) =>
+  isMobileDevice() ? (
+    <section className="card card-pad">
+      <strong>Los archivos se ven en el ordenador del Excel</strong>
+      <p className="helper" style={{ margin: "4px 0 0" }}>
+        Los documentos de los clientes están en la carpeta de TECA de ese ordenador y se abren con su Word y su Excel.
+      </p>
+    </section>
+  ) : (
+    <LocalFilesPanel {...props} />
+  );
+
+export default DocumentsPanel;
